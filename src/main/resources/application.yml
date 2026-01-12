@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: machine-events
+  datasource:
+    url: jdbc:mysql://localhost:3306/machine_events_db
+    username: root
+    password: root
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
