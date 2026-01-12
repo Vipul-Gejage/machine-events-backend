@@ -1,4 +1,4 @@
-package com.buyogo.machineevents;
+package com.buyogo.machineevents.entity;
 
 import jakarta.persistence.*;
 
