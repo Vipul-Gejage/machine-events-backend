@@ -1,0 +1,100 @@
+package com.buyogo.machineevents.service;
+
+import com.buyogo.machineevents.dto.EventRequest;
+import com.buyogo.machineevents.entity.MachineEvent;
+import com.buyogo.machineevents.repository.MachineEventRepository;
+import org.apache.commons.codec.digest.DigestUtils;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.Duration;
+import java.util.Optional;
+
+@Service
+public class EventIngestionService {
+
+    private final MachineEventRepository repository;
+
+    public EventIngestionService(MachineEventRepository repository) {
+        this.repository = repository;
+    }
+
+    @Transactional
+    public IngestResult ingestSingle(EventRequest request) {
+
+        // 1. Validation
+        validate(request);
+
+        String payloadHash = computePayloadHash(request);
+        Instant now = Instant.now();
+
+        Optional<MachineEvent> existingOpt =
+                repository.findByEventId(request.getEventId());
+
+        // 2. New event
+        if (existingOpt.isEmpty()) {
+            MachineEvent event = toEntity(request, payloadHash, now);
+            repository.save(event);
+            return IngestResult.ACCEPTED;
+        }
+
+        MachineEvent existing = existingOpt.get();
+
+        // 3. Same payload → dedupe
+        if (existing.getPayloadHash().equals(payloadHash)) {
+            return IngestResult.DEDUPED;
+        }
+
+        // 4. Different payload → update only if newer
+        if (now.isAfter(existing.getReceivedTime())) {
+            existing.setEventTime(request.getEventTime());
+            existing.setMachineId(request.getMachineId());
+            existing.setDurationMs(request.getDurationMs());
+            existing.setDefectCount(request.getDefectCount());
+            existing.setPayloadHash(payloadHash);
+            existing.setReceivedTime(now);
+
+            repository.save(existing);
+            return IngestResult.UPDATED;
+        }
+
+        // 5. Older event → ignore
+        return IngestResult.IGNORED;
+    }
+
+    private void validate(EventRequest request) {
+        if (request.getDurationMs() < 0 ||
+                request.getDurationMs() > Duration.ofHours(6).toMillis()) {
+            throw new IllegalArgumentException("INVALID_DURATION");
+        }
+
+        if (request.getEventTime()
+                .isAfter(Instant.now().plus(Duration.ofMinutes(15)))) {
+            throw new IllegalArgumentException("EVENT_TIME_IN_FUTURE");
+        }
+    }
+
+    private String computePayloadHash(EventRequest r) {
+        String raw = r.getEventId()
+                + r.getMachineId()
+                + r.getEventTime()
+                + r.getDurationMs()
+                + r.getDefectCount();
+        return DigestUtils.sha256Hex(raw);
+    }
+
+    private MachineEvent toEntity(EventRequest r,
+                                  String hash,
+                                  Instant receivedTime) {
+        MachineEvent e = new MachineEvent();
+        e.setEventId(r.getEventId());
+        e.setMachineId(r.getMachineId());
+        e.setEventTime(r.getEventTime());
+        e.setDurationMs(r.getDurationMs());
+        e.setDefectCount(r.getDefectCount());
+        e.setPayloadHash(hash);
+        e.setReceivedTime(receivedTime);
+        return e;
+    }
+}
