@@ -1,6 +1,7 @@
 package com.buyogo.machineevents.service;
 
 import com.buyogo.machineevents.dto.EventRequest;
+import com.buyogo.machineevents.dto.BatchIngestResponse;
 import com.buyogo.machineevents.entity.MachineEvent;
 import com.buyogo.machineevents.repository.MachineEventRepository;
 import org.apache.commons.codec.digest.DigestUtils;
@@ -9,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -63,6 +65,33 @@ public class EventIngestionService {
         return IngestResult.IGNORED;
     }
 
+    public BatchIngestResponse ingestBatch(List<EventRequest> requests) {
+
+        BatchIngestResponse response = new BatchIngestResponse();
+
+        for (EventRequest request : requests) {
+            try {
+                IngestResult result = ingestSingle(request);
+
+                switch (result) {
+                    case ACCEPTED -> response.incrementAccepted();
+                    case DEDUPED -> response.incrementDeduped();
+                    case UPDATED -> response.incrementUpdated();
+                    case IGNORED -> response.incrementDeduped();
+                }
+
+            } catch (IllegalArgumentException ex) {
+                response.incrementRejected(
+                        request.getEventId(),
+                        ex.getMessage()
+                );
+            }
+        }
+
+        return response;
+    }
+
+
     private void validate(EventRequest request) {
         if (request.getDurationMs() < 0 ||
                 request.getDurationMs() > Duration.ofHours(6).toMillis()) {
@@ -96,5 +125,5 @@ public class EventIngestionService {
         e.setPayloadHash(hash);
         e.setReceivedTime(receivedTime);
         return e;
-    }
+    }0
 }
