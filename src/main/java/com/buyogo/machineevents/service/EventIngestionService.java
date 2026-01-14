@@ -125,5 +125,5 @@ public class EventIngestionService {
         e.setPayloadHash(hash);
         e.setReceivedTime(receivedTime);
         return e;
-    }0
+    }
 }
