@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.awt.print.Pageable;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -30,5 +31,28 @@ public interface MachineEventRepository extends JpaRepository<MachineEvent, Long
             @Param("start") Instant start,
             @Param("end") Instant end
     );
+
+    @Query("""
+    SELECT 
+        SUBSTRING_INDEX(e.machineId, '-', 1) AS lineId,
+        COUNT(e) AS eventCount,
+        COALESCE(SUM(
+            CASE 
+                WHEN e.defectCount >= 0 THEN e.defectCount 
+                ELSE 0 
+            END
+        ), 0) AS totalDefects
+    FROM MachineEvent e
+    WHERE e.eventTime >= :from
+      AND e.eventTime < :to
+    GROUP BY lineId
+    ORDER BY totalDefects DESC
+""")
+    List<Object[]> findTopDefectLines(
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            Pageable pageable
+    );
+
 
 }
