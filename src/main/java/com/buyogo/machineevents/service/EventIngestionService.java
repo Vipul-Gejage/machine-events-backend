@@ -2,6 +2,7 @@ package com.buyogo.machineevents.service;
 
 import com.buyogo.machineevents.dto.EventRequest;
 import com.buyogo.machineevents.dto.BatchIngestResponse;
+import com.buyogo.machineevents.dto.StatsResponse;
 import com.buyogo.machineevents.entity.MachineEvent;
 import com.buyogo.machineevents.repository.MachineEventRepository;
 import org.apache.commons.codec.digest.DigestUtils;
@@ -126,4 +127,43 @@ public class EventIngestionService {
         e.setReceivedTime(receivedTime);
         return e;
     }
+
+    public StatsResponse getStats(
+            String machineId,
+            Instant start,
+            Instant end) {
+
+        if (!start.isBefore(end)) {
+            throw new IllegalArgumentException("INVALID_TIME_WINDOW");
+        }
+
+        Object[] result = repository.aggregateStats(machineId, start, end);
+
+        long eventsCount = (long) result[0];
+        long defectsCount = (long) result[1];
+
+        double windowHours =
+                Duration.between(start, end).toSeconds() / 3600.0;
+
+        double avgDefectRate =
+                windowHours > 0 ? defectsCount / windowHours : 0.0;
+
+        String status =
+                avgDefectRate < 2.0 ? "Healthy" : "Warning";
+
+        return new StatsResponse(
+                machineId,
+                start,
+                end,
+                eventsCount,
+                defectsCount,
+                round(avgDefectRate),
+                status
+        );
+    }
+
+    private double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+
 }
