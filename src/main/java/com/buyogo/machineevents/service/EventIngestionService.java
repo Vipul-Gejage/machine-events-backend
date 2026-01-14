@@ -3,14 +3,18 @@ package com.buyogo.machineevents.service;
 import com.buyogo.machineevents.dto.EventRequest;
 import com.buyogo.machineevents.dto.BatchIngestResponse;
 import com.buyogo.machineevents.dto.StatsResponse;
+import com.buyogo.machineevents.dto.TopDefectLineResponse;
 import com.buyogo.machineevents.entity.MachineEvent;
 import com.buyogo.machineevents.repository.MachineEventRepository;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.awt.print.Pageable;
 import java.time.Instant;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -171,6 +175,42 @@ public class EventIngestionService {
         );
     }
 
+    public List<TopDefectLineResponse> getTopDefectLines(
+            Instant from,
+            Instant to,
+            int limit) {
+
+        if (!from.isBefore(to)) {
+            throw new IllegalArgumentException("INVALID_TIME_WINDOW");
+        }
+
+        Pageable pageable = (Pageable) PageRequest.of(0, limit);
+
+        List<Object[]> rows =
+                repository.findTopDefectLines(from, to, pageable);
+
+        List<TopDefectLineResponse> result = new ArrayList<>();
+
+        for (Object[] row : rows) {
+            String lineId = (String) row[0];
+            long eventCount = (long) row[1];
+            long totalDefects = (long) row[2];
+
+            double defectsPercent =
+                    eventCount > 0
+                            ? round((totalDefects * 100.0) / eventCount)
+                            : 0.0;
+
+            result.add(new TopDefectLineResponse(
+                    lineId,
+                    totalDefects,
+                    eventCount,
+                    defectsPercent
+            ));
+        }
+
+        return result;
+    }
 
     private double round(double value) {
         return Math.round(value * 100.0) / 100.0;
