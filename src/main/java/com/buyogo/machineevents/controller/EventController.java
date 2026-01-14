@@ -3,6 +3,7 @@ package com.buyogo.machineevents.controller;
 import com.buyogo.machineevents.dto.BatchIngestResponse;
 import com.buyogo.machineevents.dto.EventRequest;
 import com.buyogo.machineevents.dto.StatsResponse;
+import com.buyogo.machineevents.dto.TopDefectLineResponse;
 import com.buyogo.machineevents.service.EventIngestionService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
@@ -34,6 +35,16 @@ public class EventController {
     ) {
         return service.getStats(machineId, start, end);
     }
+
+    @GetMapping("/stats/top-defect-lines")
+    public List<TopDefectLineResponse> getTopDefectLines(
+            @RequestParam Instant from,
+            @RequestParam Instant to,
+            @RequestParam(defaultValue = "10") int limit) {
+
+        return service.getTopDefectLines(from, to, limit);
+    }
+
 
 
 }
