@@ -4,6 +4,7 @@ import com.buyogo.machineevents.dto.BatchIngestResponse;
 import com.buyogo.machineevents.dto.EventRequest;
 import com.buyogo.machineevents.dto.StatsResponse;
 import com.buyogo.machineevents.service.EventIngestionService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -28,10 +29,11 @@ public class EventController {
     @GetMapping("/stats")
     public StatsResponse getStats(
             @RequestParam String machineId,
-            @RequestParam Instant start,
-            @RequestParam Instant end) {
-
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant start,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant end
+    ) {
         return service.getStats(machineId, start, end);
     }
+
 
 }

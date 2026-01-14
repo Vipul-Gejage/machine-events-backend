@@ -13,3 +13,8 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  web:
+    error:
+      include-message: always
+      include-binding-errors: always
+      include-stacktrace: always

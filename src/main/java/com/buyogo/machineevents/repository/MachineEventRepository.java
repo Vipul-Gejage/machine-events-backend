@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface MachineEventRepository extends JpaRepository<MachineEvent, Long> {
@@ -24,7 +25,7 @@ public interface MachineEventRepository extends JpaRepository<MachineEvent, Long
       AND e.eventTime >= :start
       AND e.eventTime < :end
 """)
-    Object[] aggregateStats(
+    List<Object[]> aggregateStats(
             @Param("machineId") String machineId,
             @Param("start") Instant start,
             @Param("end") Instant end

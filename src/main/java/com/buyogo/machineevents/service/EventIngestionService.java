@@ -137,10 +137,19 @@ public class EventIngestionService {
             throw new IllegalArgumentException("INVALID_TIME_WINDOW");
         }
 
-        Object[] result = repository.aggregateStats(machineId, start, end);
+        List<Object[]> rows =
+                repository.aggregateStats(machineId, start, end);
 
-        long eventsCount = (long) result[0];
-        long defectsCount = (long) result[1];
+        long eventsCount = 0;
+        long defectsCount = 0;
+
+        if (!rows.isEmpty()) {
+            Object[] row = rows.get(0);
+
+            // IMPORTANT: cast via Number, NOT Long
+            eventsCount = ((Number) row[0]).longValue();
+            defectsCount = ((Number) row[1]).longValue();
+        }
 
         double windowHours =
                 Duration.between(start, end).toSeconds() / 3600.0;
@@ -161,6 +170,7 @@ public class EventIngestionService {
                 status
         );
     }
+
 
     private double round(double value) {
         return Math.round(value * 100.0) / 100.0;
