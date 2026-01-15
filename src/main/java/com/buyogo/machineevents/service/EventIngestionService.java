@@ -10,10 +10,12 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import org.springframework.data.domain.Pageable;
 import java.time.Instant;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -42,18 +44,24 @@ public class EventIngestionService {
         // 2. New event
         if (existingOpt.isEmpty()) {
             MachineEvent event = toEntity(request, payloadHash, now);
-            repository.save(event);
-            return IngestResult.ACCEPTED;
+            try {
+                repository.save(event);
+                return IngestResult.ACCEPTED;
+            } catch (DataIntegrityViolationException ex) {
+                // Another thread inserted same eventId
+                return IngestResult.DEDUPED;
+            }
+
         }
 
         MachineEvent existing = existingOpt.get();
 
-        // 3. Same payload → dedupe
+// 3. Same payload → dedupe (NO update, NO time check)
         if (existing.getPayloadHash().equals(payloadHash)) {
             return IngestResult.DEDUPED;
         }
 
-        // 4. Different payload → update only if newer
+// 4. Different payload → update only if newer
         if (now.isAfter(existing.getReceivedTime())) {
             existing.setEventTime(request.getEventTime());
             existing.setMachineId(request.getMachineId());
@@ -124,11 +132,11 @@ public class EventIngestionService {
         MachineEvent e = new MachineEvent();
         e.setEventId(r.getEventId());
         e.setMachineId(r.getMachineId());
-        e.setEventTime(r.getEventTime());
+        e.setEventTime(r.getEventTime().truncatedTo(ChronoUnit.MILLIS));
         e.setDurationMs(r.getDurationMs());
         e.setDefectCount(r.getDefectCount());
         e.setPayloadHash(hash);
-        e.setReceivedTime(receivedTime);
+        e.setReceivedTime(receivedTime.truncatedTo(ChronoUnit.MILLIS));
         return e;
     }
 
