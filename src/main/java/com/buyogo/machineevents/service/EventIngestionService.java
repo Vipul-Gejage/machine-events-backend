@@ -32,51 +32,46 @@ public class EventIngestionService {
     @Transactional
     public IngestResult ingestSingle(EventRequest request) {
 
-        // 1. Validation
         validate(request);
 
-        String payloadHash = computePayloadHash(request);
-        Instant now = Instant.now();
+        EventRequest normalized = normalize(request);
+        String payloadHash = computePayloadHash(normalized);
+        Instant receivedTime = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
         Optional<MachineEvent> existingOpt =
-                repository.findByEventId(request.getEventId());
+                repository.findByEventId(normalized.getEventId());
 
-        // 2. New event
+        // First time insert
         if (existingOpt.isEmpty()) {
-            MachineEvent event = toEntity(request, payloadHash, now);
             try {
-                repository.save(event);
+                repository.saveAndFlush(
+                        toEntity(normalized, payloadHash, receivedTime)
+                );
                 return IngestResult.ACCEPTED;
             } catch (DataIntegrityViolationException ex) {
-                // Another thread inserted same eventId
                 return IngestResult.DEDUPED;
             }
-
         }
 
         MachineEvent existing = existingOpt.get();
 
-// 3. Same payload → dedupe (NO update, NO time check)
+        // Identical payload → ALWAYS dedupe
         if (existing.getPayloadHash().equals(payloadHash)) {
             return IngestResult.DEDUPED;
         }
 
-// 4. Different payload → update only if newer
-        if (now.isAfter(existing.getReceivedTime())) {
-            existing.setEventTime(request.getEventTime());
-            existing.setMachineId(request.getMachineId());
-            existing.setDurationMs(request.getDurationMs());
-            existing.setDefectCount(request.getDefectCount());
-            existing.setPayloadHash(payloadHash);
-            existing.setReceivedTime(now);
+        // Different payload → update
+        existing.setEventTime(normalized.getEventTime());
+        existing.setMachineId(normalized.getMachineId());
+        existing.setDurationMs(normalized.getDurationMs());
+        existing.setDefectCount(normalized.getDefectCount());
+        existing.setPayloadHash(payloadHash);
+        existing.setReceivedTime(receivedTime);
 
-            repository.save(existing);
-            return IngestResult.UPDATED;
-        }
-
-        // 5. Older event → ignore
-        return IngestResult.IGNORED;
+        repository.save(existing);
+        return IngestResult.UPDATED;
     }
+
 
     public BatchIngestResponse ingestBatch(List<EventRequest> requests) {
 
@@ -118,17 +113,21 @@ public class EventIngestionService {
     }
 
     private String computePayloadHash(EventRequest r) {
-        String raw = r.getEventId()
-                + r.getMachineId()
-                + r.getEventTime()
-                + r.getDurationMs()
-                + r.getDefectCount();
-        return DigestUtils.sha256Hex(raw);
+        return DigestUtils.sha256Hex(
+                r.getEventId() + "|" +
+                        r.getMachineId() + "|" +
+                        r.getEventTime().toEpochMilli() + "|" +
+                        r.getDurationMs() + "|" +
+                        r.getDefectCount()
+        );
     }
 
-    private MachineEvent toEntity(EventRequest r,
-                                  String hash,
-                                  Instant receivedTime) {
+
+    private MachineEvent toEntity(
+            EventRequest r,
+            String hash,
+            Instant receivedTime) {
+
         MachineEvent e = new MachineEvent();
         e.setEventId(r.getEventId());
         e.setMachineId(r.getMachineId());
@@ -136,21 +135,28 @@ public class EventIngestionService {
         e.setDurationMs(r.getDurationMs());
         e.setDefectCount(r.getDefectCount());
         e.setPayloadHash(hash);
-        e.setReceivedTime(receivedTime.truncatedTo(ChronoUnit.MILLIS));
+        e.setReceivedTime(receivedTime);
         return e;
     }
+
 
     public StatsResponse getStats(
             String machineId,
             Instant start,
             Instant end) {
 
-        if (!start.isBefore(end)) {
-            throw new IllegalArgumentException("INVALID_TIME_WINDOW");
+            Instant s = start.truncatedTo(ChronoUnit.MILLIS);
+            Instant e = end.truncatedTo(ChronoUnit.MILLIS);
+
+        if (s.isAfter(e)) {
+            return new StatsResponse(
+                    machineId, s, e, 0, 0, 0.0, "Healthy"
+            );
         }
 
-        List<Object[]> rows =
-                repository.aggregateStats(machineId, start, end);
+
+            List<Object[]> rows = repository.aggregateStats(machineId, s, e);
+
 
         long eventsCount = 0;
         long defectsCount = 0;
@@ -218,6 +224,16 @@ public class EventIngestionService {
         }
 
         return result;
+    }
+
+    private EventRequest normalize(EventRequest r) {
+        EventRequest n = new EventRequest();
+        n.setEventId(r.getEventId());
+        n.setMachineId(r.getMachineId());
+        n.setDurationMs(r.getDurationMs());
+        n.setDefectCount(r.getDefectCount());
+        n.setEventTime(r.getEventTime().truncatedTo(ChronoUnit.MILLIS));
+        return n;
     }
 
     private double round(double value) {

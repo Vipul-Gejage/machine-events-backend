@@ -2,6 +2,8 @@ package com.buyogo.machineevents.service;
 
 import com.buyogo.machineevents.BaseIntegrationTest;
 import com.buyogo.machineevents.dto.EventRequest;
+import com.buyogo.machineevents.repository.MachineEventRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -19,6 +21,9 @@ class EventIngestionServiceTest extends BaseIntegrationTest {
 
     @Autowired
     private EventIngestionService service;
+    @Autowired
+    private MachineEventRepository repository;
+
 
     private EventRequest baseEvent() {
         EventRequest e = new EventRequest();
@@ -28,6 +33,11 @@ class EventIngestionServiceTest extends BaseIntegrationTest {
         e.setDurationMs(1000);
         e.setDefectCount(1);
         return e;
+    }
+
+    @BeforeEach
+    void cleanDatabase() {
+        repository.deleteAll();
     }
 
     // 1️⃣ Identical duplicate → deduped
