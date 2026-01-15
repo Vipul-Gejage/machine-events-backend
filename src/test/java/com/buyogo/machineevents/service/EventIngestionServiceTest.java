@@ -68,4 +68,34 @@ class EventIngestionServiceTest extends BaseIntegrationTest {
 
         assertEquals(0, stats.getDefectsCount());
     }
+
+    // 5️⃣ Different payload + newer receivedTime → update
+    @Test
+    void newerPayloadShouldUpdate() {
+        EventRequest e = baseEvent();
+        service.ingestSingle(e);
+
+        EventRequest updated = baseEvent();
+        updated.setDurationMs(2000);
+
+        assertEquals(IngestResult.UPDATED, service.ingestSingle(updated));
+    }
+
+    // 6️⃣ start inclusive, end exclusive
+    @Test
+    void startInclusiveEndExclusive() {
+        Instant start = Instant.now().minusSeconds(100);
+        Instant end = Instant.now().minusSeconds(50);
+
+        EventRequest e = baseEvent();
+        e.setEventTime(start);
+        service.ingestSingle(e);
+
+        var stats = service.getStats("L1-M-1", start, end);
+        assertEquals(1, stats.getEventsCount());
+
+        var stats2 = service.getStats("L1-M-1", start, start);
+        assertEquals(0, stats2.getEventsCount());
+    }
+
 }
